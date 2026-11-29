@@ -58,12 +58,14 @@ class FAAUpstreamErrorTests(unittest.TestCase):
             self.assertEqual(url,FAA)
             return ERROR_HTML
 
-        with patch("captacion.fuentes_habilitadas",return_value={"faa"}), \\
-             patch("captacion.fetch_if_permitted",side_effect=fetch) as reader, \\
-             patch("globaltempo_feed.authorized",return_value=False), \\
-             patch("globaltempo_feed.fetch_authorized_feed",
-                   return_value=([],{"estado":"sin consulta automática"})), \\
-             patch.dict(os.environ,{"CORRERADAR_FETCH":"1"}):
+        with (
+            patch("captacion.fuentes_habilitadas",return_value={"faa"}),
+            patch("captacion.fetch_if_permitted",side_effect=fetch) as reader,
+            patch("globaltempo_feed.authorized",return_value=False),
+            patch("globaltempo_feed.fetch_authorized_feed",
+                  return_value=([],{"estado":"sin consulta automática"})),
+            patch.dict(os.environ,{"CORRERADAR_FETCH":"1"})
+        ):
             races,report=collect(TODAY)
 
         self.assertEqual(reader.call_count,1)
