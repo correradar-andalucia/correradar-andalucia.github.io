@@ -561,6 +561,16 @@ def main():
     verify_unique(races)
     calidad = inspect_calendar(races, informe_captacion, continuidad=auditoria["respaldo_carreras"])
     if not calidad["apto_para_desplegar"]:
+        # Telemetría agregada para diagnosticar fallos de HTTP 200 con HTML
+        # vacío o roto. Sin URL de RSS, HTML, títulos ni datos de participantes.
+        print("ESTADO FUENTES ANTES DE BLOQUEO:", json.dumps({
+            name: {key: info[key] for key in
+                   ("estado","candidatas","fallo_temporal",
+                    "acceso_restringido","detalle_restringido")
+                   if key in info}
+            for name, info in (informe_captacion.get("fuentes") or {}).items()
+            if isinstance(info, dict)
+        }, ensure_ascii=False))
         residual = auditoria["respaldo_carreras"]["perdidas_residuales"]
         details = ", ".join(f"{name}: {info['ausentes']}" for name, info in sorted(residual.items()))
         reasons = calidad["bloqueos"][:12]

@@ -393,6 +393,28 @@ FAA_DATE=re.compile(r"^(\d{1,2})(?:\s*[-/]\s*\d{1,2})?\s+([A-ZÁÉÍÓÚÑ]+)\s+
 # Conservar el título original para interpretar el estado con fecha de consulta.
 FAA_STATUS_NOTE=re.compile(r"\s*\((?:inscripciones\s+cerradas|(?:dorsales|inscripciones|plazas)\s+agotad[oa]s)\)\s*$",re.I)
 
+class FAAUpstreamError(RuntimeError):
+    """El sitio FAA responde con su página de error, no con un calendario."""
+
+
+def faa_error_page(page):
+    """Identificar únicamente el error explícito de FAA, nunca un listado vacío.
+
+    Reutiliza el contenido recibido en la consulta ordinaria, sin nuevas
+    peticiones ni retener HTML. Un cero sin marcador continúa siendo
+    lectura sospechosa si existía calendario reciente.
+    """
+    parsed=RaceText()
+    parsed.feed(page)
+    parts=[canon(x) for x in parsed.words[:120]]
+    # La página de error HTTP 200 solo muestra "Se ha producido un error"
+    # y un enlace "Recargar". No clasificar como fallo si hay listado útil.
+    return (any("SE HA PRODUCIDO UN ERROR" in x for x in parts)
+            and any("RECARGAR" in x for x in parts)
+            and not any("PROXIMAS CARRERAS" in x for x in parts))
+
+
+
 def parse_faa(page,today=None):
     today=today or date.today()
     parser=RaceText();parser.feed(page)
@@ -645,8 +667,10 @@ def is_access_restriction(exc):
 
 
 def is_transient_failure(exc):
-    """Solo identificar fallos de red; nunca confundir vetos con indisponibilidad."""
+    """Fallos de red y página de error inequívoca; nunca vetos de acceso."""
     for _ in range(5):
+        if isinstance(exc, FAAUpstreamError):
+            return True
         if isinstance(exc,HTTPError):
             return exc.code in (408, 429, 500, 502, 503, 504)
         if isinstance(exc,(TimeoutError, ConnectionError, socket.gaierror)):
@@ -745,6 +769,8 @@ def collect(today=None):
             elif name=="fadmes":
                 rows=parse_fadmes(page,today)
             elif name=="faa":
+                if faa_error_page(page):
+                    raise FAAUpstreamError("FAA: página de error en lugar de calendario")
                 rows=parse_faa(page,today)
             elif name=="gcc":
                 rows=[]
